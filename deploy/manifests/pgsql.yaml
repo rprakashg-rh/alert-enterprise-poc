@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: aepgsql
+  labels:
+    app: aepgsql
+spec:
+  ports:
+    - port: 5432
+      name: aepgsql
+  selector:
+    app: aepgsql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: aepgsql
+spec:
+  selector:
+    matchLabels:
+      app: aepgsql
+  serviceName: "aepgsql"
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: aepgsql
+    spec:
+      securityContext:
+        #fsGroup: 1000  # aepgsql user ID
+      containers:
+        - name: aepgsql
+          #image: ubuntu/postgres:14-22.04_edge
+          image: quay.io/sclorg/postgresql-13-c8s
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          ports:
+            - containerPort: 5432
+              name: aepgsql
+          env:
+            - name: POSTGRESQL_USER
+              value: alert
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aepgsql-secret
+                  key: password
+            - name: POSTGRESQL_DATABASE
+              value: aehscdb
+          volumeMounts:
+            - name: aepgsql-data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: aepgsql-data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        resources:
+          requests:
+            storage: 20Gi
+        storageClassName: ocs-storagecluster-ceph-rbd

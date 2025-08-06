@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aeagent
+  labels:
+    app: aeagent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aeagent
+  template:
+    metadata:
+      labels:
+        app: aeagent
+    spec:
+      containers:
+        - name: aeagent
+          image: default-route-openshift-image-registry.apps.acp0.dev.houston.redhatedgelabs.com/alert-enterprise-poc/aeagentoc
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          env:
+          - name: KEYSTORE_PASS
+            valueFrom:
+              secretKeyRef:
+                name: aeagent-secret
+                key: KEYSTORE_PASS
+          volumeMounts:
+          - name: config
+            mountPath: /app/conf/cust_env.conf
+            subPath: cust_env.conf
+      initContainers:
+        - name: aeflyway
+          image: default-route-openshift-image-registry.apps.acp0.dev.houston.redhatedgelabs.com/alert-enterprise-poc/aeflywayoc
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          env:
+            - name: FLYWAY_URL
+              value: jdbc:postgresql://aepgsql:5432/aehscdb
+            - name: FLYWAY_USER
+              value: alert
+            - name: FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aepgsql-secret
+                  key: password
+            - name: FLYWAY_SCHEMAS
+              value: hsc_agent
+
+      volumes:
+      - name: config
+        configMap:
+          name: aeagent-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aeagent-svc
+spec:
+  selector:
+    app: aeagent
+  #type: NodePort
+  ports:
+    - name: http
+      port: 9095
+      targetPort: 9095
